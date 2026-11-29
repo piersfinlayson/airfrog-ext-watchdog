@@ -1,0 +1,2 @@
+ul.missed { font-variant-numeric: tabular-nums; }
+ul.missed time { color: var(--muted); }
