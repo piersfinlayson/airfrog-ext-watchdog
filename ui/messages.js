@@ -13,7 +13,7 @@ export const WATCHDOG = {
     MISSED: (count) => `${count} missed in a row.`,
     READING: 'Reading settings…',
     /** The warning while the module isn't running, by GET_EXTENSIONS's reason. */
-    RESTART: 'Restart Airfrog.',
+    RESTART: 'Watchdog not running. Restart Airfrog.',
     TIMED_OUT: 'Watchdog timed out. Restart Airfrog.',
     CRASHED: 'Watchdog crashed. Restart Airfrog.',
     NO_MEMORY: 'Not enough memory for the watchdog. Remove an extension, then restart Airfrog.',
@@ -23,7 +23,7 @@ export const WATCHDOG = {
     TIMER_FAILED: 'Watchdog timer failed. Restart Airfrog.',
     INCOMPATIBLE: 'Watchdog not supported by this Airfrog firmware. Update Airfrog firmware.',
     /** A reply too short for the settings. */
-    UNRECOGNISED_REPLY: 'Unrecognised reply from the watchdog.',
+    UNRECOGNISED_REPLY: 'Invalid reply from the watchdog.',
 };
 
 export const WATCHDOG_SETTINGS = {
@@ -31,12 +31,12 @@ export const WATCHDOG_SETTINGS = {
     HEARTBEAT: 'Heartbeat address',
     HEARTBEAT_TIP: 'Address of the counter the target firmware increments, in hex. A multiple of 4.',
     PERIOD: 'Period (ms)',
-    PERIOD_TIP: (min, max) => `Time between heartbeat reads. ${min} to ${max} ms.`,
+    PERIOD_TIP: (min) => `Time between heartbeat reads. Minimum ${min} ms.`,
     MISSES: 'Missed heartbeats before reset',
-    MISSES_TIP: (min, max) => `Heartbeats missed in a row that reset the target. ${min} to ${max}.`,
-    INVALID_HEARTBEAT: 'Invalid heartbeat address. Use a multiple of 4 in hex.',
-    INVALID_PERIOD: (min, max) => `Invalid period. Use ${min} to ${max} ms.`,
-    INVALID_MISSES: (min, max) => `Invalid missed heartbeats. Use ${min} to ${max}.`,
+    MISSES_TIP: (min) => `Heartbeats missed in a row that reset the target. Minimum ${min}.`,
+    INVALID_HEARTBEAT: 'Heartbeat address must be a multiple of 4 in hex.',
+    INVALID_PERIOD: (min) => `Period must be at least ${min} ms.`,
+    INVALID_MISSES: (min) => `Missed heartbeats before reset must be at least ${min}.`,
     /** The module applied the settings. It saves them in flash afterwards and can't report a failure. */
     CHANGED: 'Settings changed.',
     /** The module kept its settings. */

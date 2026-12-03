@@ -58,9 +58,9 @@ const form = editable(h('form', { onsubmit: (e) => { e.preventDefault(); form.ru
     field(WATCHDOG_SETTINGS.HEARTBEAT, Object.assign(input('heartbeat', { class: 'mono' }), { spellcheck: false }),
         WATCHDOG_SETTINGS.HEARTBEAT_TIP),
     field(WATCHDOG_SETTINGS.PERIOD, input('periodMs', { inputMode: 'numeric' }),
-        WATCHDOG_SETTINGS.PERIOD_TIP(PERIOD_MIN_MS, U32_MAX)),
+        WATCHDOG_SETTINGS.PERIOD_TIP(PERIOD_MIN_MS)),
     field(WATCHDOG_SETTINGS.MISSES, input('misses', { inputMode: 'numeric' }),
-        WATCHDOG_SETTINGS.MISSES_TIP(MISSES_MIN, U32_MAX)),
+        WATCHDOG_SETTINGS.MISSES_TIP(MISSES_MIN)),
     h('div', { class: 'row' }, h('button', { class: 'primary' }, SETTINGS.SAVE)),
     settingsMsg), (f) => changed(f) && connected());
 const settingsCard = card(WATCHDOG_SETTINGS.TITLE, null, form);
@@ -190,10 +190,10 @@ async function save() {
         errors.push({ field: 'heartbeat', message: WATCHDOG_SETTINGS.INVALID_HEARTBEAT });
     }
     if (wanted.periodMs === null || wanted.periodMs < PERIOD_MIN_MS) {
-        errors.push({ field: 'periodMs', message: WATCHDOG_SETTINGS.INVALID_PERIOD(PERIOD_MIN_MS, U32_MAX) });
+        errors.push({ field: 'periodMs', message: WATCHDOG_SETTINGS.INVALID_PERIOD(PERIOD_MIN_MS) });
     }
     if (wanted.misses === null || wanted.misses < MISSES_MIN) {
-        errors.push({ field: 'misses', message: WATCHDOG_SETTINGS.INVALID_MISSES(MISSES_MIN, U32_MAX) });
+        errors.push({ field: 'misses', message: WATCHDOG_SETTINGS.INVALID_MISSES(MISSES_MIN) });
     }
     if (!showErrors(form, settingsMsg, errors)) {
         return;

@@ -317,8 +317,8 @@ try {
     await inFrame(ui, click('Save'));
     const invalid = await inFrame(ui, `${settingsMsg}.textContent + '|' + ${settingsMsg}.className + '|'
         + document.querySelectorAll('form [aria-invalid]').length`);
-    check(invalid === 'Invalid heartbeat address. Use a multiple of 4 in hex. Invalid period. Use 100 to 4294967295 ms. '
-        + 'Invalid missed heartbeats. Use 1 to 4294967295.|msg bad|3', `invalid settings are marked (${invalid})`);
+    check(invalid === 'Heartbeat address must be a multiple of 4 in hex. Period must be at least 100 ms. '
+        + 'Missed heartbeats before reset must be at least 1.|msg bad|3', `invalid settings are marked (${invalid})`);
     await shot(ui, 'invalid');
     check(await ui.eval('wd.sets') === 0, 'invalid settings aren\'t sent');
 
@@ -431,10 +431,10 @@ try {
 
     // Outside the Airfrog UI
     const alone = await cdp.open(UI);
-    await alone.until(`/Not inside the Airfrog UI\\./.test(document.body.innerText)`, 15000);
+    await alone.until(`/Open this extension from its tab in the Airfrog UI\\./.test(document.body.innerText)`, 15000);
     check(await alone.eval(`[...document.querySelectorAll('button')].filter(b => b.offsetParent).length + '|'
         + document.querySelector('.card .pill').hidden + '|' + document.querySelectorAll('.card')[2].hidden`)
-        === '0|true|true', 'outside the Airfrog UI: Not inside the Airfrog UI., no pill, Reset target or settings');
+        === '0|true|true', 'outside the Airfrog UI: its message, no pill, Reset target or settings');
     await alone.call('Emulation.setDeviceMetricsOverride', { width: 720, height: 500, deviceScaleFactor: 1, mobile: false });
     await shot(alone, 'outside-airfrog-ui');
 
