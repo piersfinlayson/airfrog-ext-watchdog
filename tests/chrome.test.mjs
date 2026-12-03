@@ -6,8 +6,9 @@
 // against airfrog-site's fake Airfrog with a fake watchdog module. The test
 // packages the extension with its UI at a local address and serves the UI
 // and the package's model 1 image. A local HTTPS server stands in for
-// meta.piers.rocks and images.airfrog.org with airfrog-site's client library
-// and setup module.
+// meta.piers.rocks and images.airfrog.org with the released client library,
+// or airfrog-site's when that version isn't released, and airfrog-site's
+// setup module.
 //
 // Checks the Watchdog tab, the card, the settings, the background and text in
 // light and dark mode, the frame's height, missed heartbeats, invalid
@@ -35,7 +36,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT = path.resolve(HERE, '..');
 const ROOT = path.resolve(process.env.AIRFROG_SITE ?? path.join(PROJECT, '../airfrog-site'));
-const { Cdp } = await import(path.join(ROOT, 'tests/js/chrome/harness.mjs'));
+const { Cdp, releasedFile } = await import(path.join(ROOT, 'tests/js/chrome/harness.mjs'));
 const AIRFROG_EXT = process.env.AIRFROG_EXT ?? 'airfrog-ext';
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SHOTS = path.resolve(process.argv[2] ?? path.join(HERE, 'shots'));
@@ -97,7 +98,7 @@ const uiServer = http.createServer(async (req, res) => {
 await new Promise(r => uiServer.listen(UI_PORT, '127.0.0.1', r));
 
 // meta.piers.rocks's Airfrog manifest, and images.airfrog.org's client
-// library and setup module from airfrog-site.
+// library and setup module.
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=test',
     '-keyout', path.join(tmp, 'key.pem'), '-out', path.join(tmp, 'cert.pem')], { stdio: 'ignore' });
 const sites = https.createServer({ key: fs.readFileSync(path.join(tmp, 'key.pem')),
@@ -110,7 +111,7 @@ const sites = https.createServer({ key: fs.readFileSync(path.join(tmp, 'key.pem'
         return;
     }
     const file = host !== 'images.airfrog.org' || p.includes('..') ? null
-        : /^\/js\/v[^/]+\//.test(p) ? path.join(ROOT, 'js', p.replace(/^\/js\/v[^/]+\//, ''))
+        : /^\/js\/v[^/]+\//.test(p) ? releasedFile(host, p) ?? path.join(ROOT, 'js', p.replace(/^\/js\/v[^/]+\//, ''))
             : /^\/firmware\/airfrog-[^/]+\/v[^/]+\/setup\.js$/.test(p) ? path.join(ROOT, 'build/setup/setup.js') : null;
     send(res, file);
 });
