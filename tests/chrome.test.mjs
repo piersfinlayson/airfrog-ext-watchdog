@@ -189,9 +189,10 @@ const STATES = `(() => {
     const get = S.prototype.airfrogCmd;
     S.prototype.airfrogCmd = function (cmd, f) {
         if (cmd !== 0x17) return get.call(this, cmd, f);
+        const sized = (b) => [b.length & 0xff, b.length >> 8, ...b];
         const out = [window.fake.extensions.length, 0];
         for (const e of window.fake.extensions) {
-            out.push(e.flags | wdState.flags, 0, wdState.state, 0, wdState.reason, 0, ...e.header);
+            out.push(...sized([e.flags | wdState.flags, 0, wdState.state, 0, wdState.reason, 0, ...sized(e.header)]));
         }
         return this.reply(new Uint8Array(out));
     };
