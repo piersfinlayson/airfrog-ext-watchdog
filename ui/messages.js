@@ -20,8 +20,12 @@ export const WATCHDOG = {
     OTHER_WAMR: 'Watchdog built for another Airfrog firmware. Select Reinstall in the Extensions tab.',
     /** OTHER_WAMR for an unsigned watchdog, installed from its file. The Extensions tab doesn't have Reinstall for it. */
     OTHER_WAMR_UNSIGNED: 'Watchdog built for another Airfrog firmware. Select Install from file in the Extensions tab.',
+    /** The warning while Airfrog doesn't have enough memory to read the heartbeat. */
+    NOT_CHECKING: 'Not enough memory to check the heartbeat. Close other Airfrog pages or remove an extension.',
     TIMER_FAILED: 'Watchdog timer failed. Restart Airfrog.',
     INCOMPATIBLE: 'Watchdog not supported by this Airfrog firmware. Update Airfrog firmware.',
+    /** An empty reply, as Airfrog didn't have enough memory for the settings. */
+    NO_REPLY: 'Not enough memory on Airfrog.',
     /** A reply too short for the settings. */
     UNRECOGNISED_REPLY: 'Invalid reply from the watchdog.',
 };

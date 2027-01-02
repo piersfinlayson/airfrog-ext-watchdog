@@ -4,8 +4,10 @@
 
 // The watchdog's UI, in the Airfrog UI's Watchdog tab. A command to the
 // watchdog module contains nothing, to read the settings, or new settings.
-// The reply contains the current settings. Settings, replies and missed
-// heartbeat notifications are little-endian 32-bit values.
+// The reply contains the current settings, then 1 if the last heartbeat read
+// didn't start because Airfrog was short of memory, otherwise 0. The module of
+// Watchdog 0.1.1 and earlier replies with the settings alone. Settings, replies
+// and missed heartbeat notifications are little-endian 32-bit values.
 
 import {
     Airfrog, ExtensionFlag, Operation, RUNNING, SETTINGS, STOPPED, Service, TARGET_CARD, VALUES, WasmReason, WasmState,
@@ -22,6 +24,7 @@ const RESET_MS = 35000;
 const STATE_MS = 10000;
 const MISSED_MAX = 10;
 const SETTINGS_LEN = 12;
+const REPLY_LEN = 16;
 const U32_MAX = 0xffffffff;
 const PERIOD_MIN_MS = 100;
 const MISSES_MIN = 1;
@@ -40,6 +43,10 @@ let airfrog = null;
 let watchdog = null;
 /** This extension's name, found from its metadata's UI address */
 let name = null;
+/** This extension's GET_EXTENSIONS entry */
+let entry = null;
+/** Whether Airfrog is short of the memory to check the heartbeat, from the module's last reply */
+let noMemory = false;
 /** The module's settings, from its last reply */
 let settings = null;
 let resetting = false;
@@ -89,7 +96,7 @@ function encode(s) {
 /** The settings in a reply. Throws for a reply too short for them. */
 function decode(reply) {
     if (reply.length < SETTINGS_LEN) {
-        throw new Error(WATCHDOG.UNRECOGNISED_REPLY);
+        throw new Error(reply.length ? WATCHDOG.UNRECOGNISED_REPLY : WATCHDOG.NO_REPLY);
     }
     const v = new DataView(reply.buffer, reply.byteOffset, SETTINGS_LEN);
     return { heartbeat: v.getUint32(0, true), periodMs: v.getUint32(4, true), misses: v.getUint32(8, true) };
@@ -124,42 +131,62 @@ function fill(s) {
  */
 async function ownEntry() {
     const entries = await airfrog.getExtensions();
-    for (const entry of name ? [] : entries) {
-        const metadata = await airfrog.getExtensionMetadata(entry.name).catch(() => null);
+    for (const e of name ? [] : entries) {
+        const metadata = await airfrog.getExtensionMetadata(e.name).catch(() => null);
         if (metadata?.ui && new URL(metadata.ui).href === location.href) {
-            name = entry.name;
+            name = e.name;
             break;
         }
     }
     return entries.find(x => x.name === name) ?? null;
 }
 
+/** Displays the module's state. */
+function showState() {
+    if (!entry) {
+        return;
+    }
+    const running = entry.wasmState === WasmState.RUNNING;
+    const notChecking = running && noMemory;
+    setPill(watchdogCard.pill, running ? RUNNING : STOPPED, notChecking ? 'warn' : running ? 'ok' : '');
+    const unsigned = entry.flags & ExtensionFlag.UNSIGNED;
+    warning.textContent = notChecking ? WATCHDOG.NOT_CHECKING
+        : unsigned && entry.wasmReason === WasmReason.OTHER_WAMR_VERSION ? WATCHDOG.OTHER_WAMR_UNSIGNED
+            : REASONS[entry.wasmReason] ?? WATCHDOG.RESTART;
+    warning.hidden = running && !notChecking;
+    settingsCard.hidden = !running || !settings;
+}
+
+/** Sends the module a command and displays its state. Returns the reply. */
+async function command(data) {
+    const reply = await watchdog.command(data, COMMAND_MS);
+    noMemory = !reply.length || (reply.length >= REPLY_LEN
+        && new DataView(reply.buffer, reply.byteOffset).getUint32(SETTINGS_LEN, true) === 1);
+    showState();
+    return reply;
+}
+
 /**
- * Reads the module's state with GET_EXTENSIONS and displays it. Reads the
- * settings too when the module runs and they haven't been read, unless
- * readSettings is false.
+ * Reads the module's state with GET_EXTENSIONS and displays it. When the module
+ * runs, also sends it a command, unless sendCommand is false, for whether it
+ * can check the heartbeat and for the settings when they haven't been read.
  */
-async function readState(readSettings = true) {
+async function readState(sendCommand = true) {
     if (!connected()) {
         return;
     }
-    let entry;
     try {
         entry = await ownEntry();
     } catch (e) {
         return;
     }
-    if (!entry) {
+    showState();
+    if (entry?.wasmState !== WasmState.RUNNING || !sendCommand) {
         return;
     }
-    const running = entry.wasmState === WasmState.RUNNING;
-    setPill(watchdogCard.pill, running ? RUNNING : STOPPED, running ? 'ok' : '');
-    const unsigned = entry.flags & ExtensionFlag.UNSIGNED;
-    warning.textContent = unsigned && entry.wasmReason === WasmReason.OTHER_WAMR_VERSION
-        ? WATCHDOG.OTHER_WAMR_UNSIGNED : REASONS[entry.wasmReason] ?? WATCHDOG.RESTART;
-    warning.hidden = running;
-    settingsCard.hidden = !running || !settings;
-    if (running && !settings && readSettings) {
+    if (settings) {
+        await command(new Uint8Array(0)).catch(() => null);
+    } else {
         await read();
     }
 }
@@ -173,7 +200,7 @@ async function failed(e, failure) {
 async function read() {
     msg.say(WATCHDOG.READING);
     try {
-        fill(decode(await watchdog.command(new Uint8Array(0), COMMAND_MS)));
+        fill(decode(await command(new Uint8Array(0))));
         settingsCard.hidden = false;
         msg.say('');
     } catch (e) {
@@ -200,7 +227,7 @@ async function save() {
     }
     settingsMsg.say(SETTINGS.SAVING);
     try {
-        const now = decode(await watchdog.command(encode(wanted), COMMAND_MS));
+        const now = decode(await command(encode(wanted)));
         if (JSON.stringify(now) !== JSON.stringify(wanted)) {
             settings = now;
             settingsMsg.say(WATCHDOG_SETTINGS.NOT_SAVED, 'bad');

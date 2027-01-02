@@ -13,9 +13,9 @@
 // Checks the Watchdog tab, the card, the settings, the background and text in
 // light and dark mode, the frame's height, missed heartbeats, invalid
 // settings, Save, settings the module doesn't keep, Reset target, the
-// module's state read after a failed command and every 10 s, the warning for
-// each kind of stop, the connection closing and the page outside the Airfrog
-// UI. GET_EXTENSIONS's state and reason come from window.wdState in the page.
+// warning while Airfrog is short of memory, the module's state read after a
+// failed command and every 10 s, the warning for each kind of stop, the
+// connection closing and the page outside the Airfrog UI. GET_EXTENSIONS's state and reason come from window.wdState in the page.
 //
 // Usage: node tests/chrome.test.mjs [SHOTS], with airfrog-site's Node.js,
 // after airfrog-site's ci/build-setup.sh and ci/test-deps.sh and make in this
@@ -163,10 +163,12 @@ const msg = `${cards}[0].querySelector('.msg').textContent`;
 const settingsMsg = `${cards}[1].querySelector('.msg')`;
 const missed = `[...document.querySelectorAll('ul.missed li')].map(l => l.textContent)`;
 
-// The fake watchdog module: it replies with its settings and keeps valid
-// new ones, unless keep is false. sets counts the settings it receives.
+// The fake watchdog module: it replies with its settings and noMemory, and keeps
+// valid new settings, unless keep is false. sets counts the settings it
+// receives. replyLen is the length of its replies: 12 as from Watchdog 0.1.1,
+// or 0 as when Airfrog doesn't have enough memory for one.
 const MODULE = `(() => {
-    window.wd = { settings: [0x20000100, 5000, 3], keep: true, sets: 0 };
+    window.wd = { settings: [0x20000100, 5000, 3], noMemory: 0, replyLen: 16, keep: true, sets: 0 };
     window.fake.config.modules.watchdog = (data) => {
         if (data.length === 12) {
             wd.sets++;
@@ -174,9 +176,9 @@ const MODULE = `(() => {
             const s = [0, 4, 8].map(i => v.getUint32(i, true));
             if (wd.keep && s[0] % 4 === 0 && s[1] >= 100 && s[2] > 0) wd.settings = s;
         }
-        const reply = new Uint8Array(12);
-        wd.settings.forEach((x, i) => new DataView(reply.buffer).setUint32(i * 4, x, true));
-        return [...reply];
+        const reply = new Uint8Array(16);
+        [...wd.settings, wd.noMemory].forEach((x, i) => new DataView(reply.buffer).setUint32(i * 4, x, true));
+        return [...reply.subarray(0, wd.replyLen)];
     };
     return true;
 })()`;
@@ -363,6 +365,32 @@ try {
     check(await inFrame(ui, msg) === 'Reset failed. Target in use. Try again later.',
         `a failed reset (${await inFrame(ui, msg)})`);
     await ui.eval('window.fake.config.busyHolder = null');
+
+    // Airfrog is short of memory for the heartbeat read, then for the reply too
+    const notChecking = 'Not enough memory to check the heartbeat. Close other Airfrog pages or remove an extension.';
+    const memoryState = `[${warning}.hidden ? '' : ${warning}.textContent, ${pill}.textContent, ${pill}.className,
+        ${cards}[1].hidden].join('|')`;
+    await ui.eval('wd.noMemory = 1, true');
+    await frameUntil(ui, `!${warning}.hidden`, 15000);
+    let memory = await inFrame(ui, memoryState);
+    check(memory === `${notChecking}|Running|pill warn|false`, `the heartbeat isn't read for lack of memory (${memory})`);
+    await shot(ui, 'not-checking');
+    await ui.eval('wd.noMemory = 0, true');
+    await frameUntil(ui, `${warning}.hidden`, 15000);
+    memory = await inFrame(ui, memoryState);
+    check(memory === '|Running|pill ok|false', `the heartbeat is read again (${memory})`);
+    await ui.eval('wd.replyLen = 0, true');
+    await inFrame(ui, type('misses', '4'));
+    await inFrame(ui, click('Save'));
+    await frameUntil(ui, `${settingsMsg}.className === 'msg bad'`, 5000);
+    memory = await inFrame(ui, `${memoryState} + '|' + ${settingsMsg}.textContent`);
+    check(memory === `${notChecking}|Running|pill warn|false|Save failed. Not enough memory on Airfrog.`,
+        `an empty reply for lack of memory (${memory})`);
+    await ui.eval('wd.replyLen = 12, true');
+    await frameUntil(ui, `${warning}.hidden`, 15000);
+    memory = await inFrame(ui, memoryState);
+    check(memory === '|Running|pill ok|false', `a reply from Watchdog 0.1.1 (${memory})`);
+    await ui.eval('wd.replyLen = 16, true');
 
     // A failed command reads the module's state: stopped, its timer failed
     await ui.eval(setState(0, 2, 5));

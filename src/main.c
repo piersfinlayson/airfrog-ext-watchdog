@@ -8,7 +8,8 @@
  *   heartbeats missed in a row
  * - resets the target when settings.misses heartbeats are missed in a row
  *
- * The watchdog UI retrieves and changes the settings with a command.
+ * The watchdog UI retrieves and changes the settings with a command. The reply
+ * also reports whether Airfrog has enough memory to read the heartbeat counter.
  */
 #include <stddef.h>
 #include "airfrog_ext.h"
@@ -36,6 +37,14 @@ static bool timer_running;
 /* - last: heartbeat counter value from the last successful read
  * - misses: number of heartbeats missed in a row */
 static uint32_t last, misses;
+
+/* A command's reply. */
+static struct {
+    settings_t settings;
+    /* 1 if the last heartbeat read didn't start because Airfrog was short of
+     * memory, otherwise 0. */
+    uint32_t no_memory;
+} reply;
 
 static bool valid(const settings_t *s)
 {
@@ -97,6 +106,7 @@ static void tick(void *ctx, afx_timer_t t)
     (void)ctx;
     (void)t;
     afx_err_t err = afx_swd_read(settings.heartbeat, 4, 4, 0, read_done, NULL);
+    reply.no_memory = err == AFX_ERR_NO_MEMORY;
     if (err != AFX_OK && err != AFX_ERR_IN_PROGRESS)
         afx_logf(AFX_LOG_ERROR, "heartbeat read: %s", afx_err_name(err));
 }
@@ -129,7 +139,8 @@ static void save_done(void *ctx, afx_err_t status, const uint8_t *data, uint32_t
  * - nothing, to retrieve the settings
  * - new settings, to apply and save them
  *
- * The reply contains the current settings. */
+ * The reply contains the current settings and no_memory. If Airfrog is short of
+ * memory for the reply, the UI receives an empty one. */
 static void command(void *ctx, afx_client_t client, const uint8_t *data, uint32_t len)
 {
     (void)ctx;
@@ -144,7 +155,8 @@ static void command(void *ctx, afx_client_t client, const uint8_t *data, uint32_
             start_timer();
         }
     }
-    afx_reply(&settings, sizeof settings);
+    reply.settings = settings;
+    afx_reply(&reply, sizeof reply);
 }
 
 /* Module entry point. */
